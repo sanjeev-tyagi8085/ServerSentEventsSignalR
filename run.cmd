@@ -1,0 +1,3 @@
+@echo off
+echo Starting ServerSentEventsSignalR API...
+dotnet run --project ServerSentEventsSignalR.API/ServerSentEventsSignalR.API.csproj %*

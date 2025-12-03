@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSE & SignalR Demo</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@microsoft/signalr@latest/dist/browser/signalr.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .demo-section {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .demo-section h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+        }
+
+        .btn-success {
+            background: #48bb78;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #38a169;
+            transform: translateY(-2px);
+        }
+
+        .btn-danger {
+            background: #f56565;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #e53e3e;
+            transform: translateY(-2px);
+        }
+
+        .btn-secondary {
+            background: #718096;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #4a5568;
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        input[type="text"] {
+            padding: 10px;
+            border: 2px solid #e2e8f0;
+            border-radius: 5px;
+            font-size: 14px;
+            flex: 1;
+            min-width: 200px;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+
+        .status.connected {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .status.disconnected {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .messages {
+            background: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 5px;
+            padding: 15px;
+            max-height: 400px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+        }
+
+        .message {
+            padding: 8px;
+            margin-bottom: 8px;
+            border-left: 3px solid #667eea;
+            background: white;
+            border-radius: 3px;
+        }
+
+        .message-time {
+            color: #718096;
+            font-size: 11px;
+            margin-bottom: 4px;
+        }
+
+        .message-content {
+            color: #2d3748;
+        }
+
+        .message.sse {
+            border-left-color: #48bb78;
+        }
+
+        .message.signalr {
+            border-left-color: #ed8936;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: #f7fafc;
+            padding: 15px;
+            border-radius: 5px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-label {
+            color: #718096;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 SSE & SignalR Communication Demo</h1>
+        <div id="root"></div>
+    </div>
+
+    <script type="text/babel">
+
+        const { useState, useEffect, useRef } = React;
+
+        function App() {
+            const [sseMessages, setSseMessages] = useState([]);
+            const [signalrMessages, setSignalrMessages] = useState([]);
+            const [sseConnected, setSseConnected] = useState(false);
+            const [signalrConnected, setSignalrConnected] = useState(false);
+            const [sseCount, setSseCount] = useState(0);
+            const [signalrCount, setSignalrCount] = useState(0);
+            const [username, setUsername] = useState('User' + Math.floor(Math.random() * 1000));
+            const [messageInput, setMessageInput] = useState('');
+            const [products, setProducts] = useState([]);
+            const [productHubConnected, setProductHubConnected] = useState(false);
+            const [newProduct, setNewProduct] = useState({ name: '', price: '' });
+            const [productStatus, setProductStatus] = useState('Connecting to SQL Server...');
+            const [productBusy, setProductBusy] = useState(false);
+            const [productHubPending, setProductHubPending] = useState(false);
+            const [productSseData, setProductSseData] = useState([]);
+            const [productSseStatus, setProductSseStatus] = useState('Disconnected');
+            const [productSseActive, setProductSseActive] = useState(false);
+
+            const eventSourceRef = useRef(null);
+            const connectionRef = useRef(null);
+            const notificationConnectionRef = useRef(null);
+            const productConnectionRef = useRef(null);
+            const productSseRef = useRef(null);
+
+            // Server-Sent Events
+            const connectSSE = () => {
+                if (eventSourceRef.current) {
+                    eventSourceRef.current.close();
+                }
+
+                const eventSource = new EventSource('/api/ServerSentEvents/stream');
+                eventSourceRef.current = eventSource;
+
+                eventSource.onopen = () => {
+                    setSseConnected(true);
+                    addSseMessage('Connected to SSE stream', 'info');
+                };
+
+                eventSource.onmessage = (event) => {
+                    setSseCount(prev => prev + 1);
+                    addSseMessage(event.data, 'data');
+                };
+
+                eventSource.onerror = (error) => {
+                    setSseConnected(false);
+                    addSseMessage('SSE connection error', 'error');
+                };
+            };
+
+            const connectCustomSSE = () => {
+                if (eventSourceRef.current) {
+                    eventSourceRef.current.close();
+                }
+
+                const eventSource = new EventSource('/api/ServerSentEvents/stream/custom?interval=1000');
+                eventSourceRef.current = eventSource;
+
+                eventSource.onopen = () => {
+                    setSseConnected(true);
+                    addSseMessage('Connected to custom SSE stream', 'info');
+                };
+
+                eventSource.addEventListener('custom-event', (event) => {
+                    const data = JSON.parse(event.data);
+                    setSseCount(prev => prev + 1);
+                    addSseMessage(`Custom Event: ${data.Message} (ID: ${data.Id}, Value: ${data.Data.Value})`, 'data');
+                });
+
+                eventSource.onerror = (error) => {
+                    setSseConnected(false);
+                    addSseMessage('SSE connection error', 'error');
+                };
+            };
+
+            const disconnectSSE = () => {
+                if (eventSourceRef.current) {
+                    eventSourceRef.current.close();
+                    eventSourceRef.current = null;
+                    setSseConnected(false);
+                    addSseMessage('Disconnected from SSE stream', 'info');
+                }
+            };
+
+            const addSseMessage = (content, type) => {
+                setSseMessages(prev => [...prev, {
+                    time: new Date().toLocaleTimeString(),
+                    content,
+                    type
+                }]);
+            };
+
+            // SignalR Chat Hub
+            const connectSignalR = async () => {
+                try {
+                    const connection = new signalR.HubConnectionBuilder()
+                        .withUrl('/chathub')
+                        .build();
+
+                    connection.on('ReceiveMessage', (user, message, timestamp) => {
+                        setSignalrCount(prev => prev + 1);
+                        setSignalrMessages(prev => [...prev, {
+                            time: new Date(timestamp).toLocaleTimeString(),
+                            content: `${user}: ${message}`,
+                            type: 'message'
+                        }]);
+                    });
+
+                    connection.on('UserConnected', (connectionId) => {
+                        setSignalrMessages(prev => [...prev, {
+                            time: new Date().toLocaleTimeString(),
+                            content: `User connected: ${connectionId}`,
+                            type: 'info'
+                        }]);
+                    });
+
+                    connection.on('UserDisconnected', (connectionId) => {
+                        setSignalrMessages(prev => [...prev, {
+                            time: new Date().toLocaleTimeString(),
+                            content: `User disconnected: ${connectionId}`,
+                            type: 'info'
+                        }]);
+                    });
+
+                    await connection.start();
+                    connectionRef.current = connection;
+                    setSignalrConnected(true);
+                    setSignalrMessages(prev => [...prev, {
+                        time: new Date().toLocaleTimeString(),
+                        content: 'Connected to SignalR Chat Hub',
+                        type: 'info'
+                    }]);
+                } catch (error) {
+                    console.error('SignalR connection error:', error);
+                    setSignalrMessages(prev => [...prev, {
+                        time: new Date().toLocaleTimeString(),
+                        content: `Connection error: ${error.message}`,
+                        type: 'error'
+                    }]);
+                }
+            };
+
+            const connectNotificationHub = async () => {
+                try {
+                    const connection = new signalR.HubConnectionBuilder()
+                        .withUrl('/notificationhub')
+                        .build();
+
+                    connection.on('ReceiveNotification', (title, message, timestamp) => {
+                        setSignalrCount(prev => prev + 1);
+                        setSignalrMessages(prev => [...prev, {
+                            time: new Date(timestamp).toLocaleTimeString(),
+                            content: `📢 ${title}: ${message}`,
+                            type: 'notification'
+                        }]);
+                    });
+
+                    connection.on('BroadcastMessage', (message, timestamp) => {
+                        setSignalrCount(prev => prev + 1);
+                        setSignalrMessages(prev => [...prev, {
+                            time: new Date(timestamp).toLocaleTimeString(),
+                            content: `📡 Broadcast: ${message}`,
+                            type: 'broadcast'
+                        }]);
+                    });
+
+                    await connection.start();
+                    notificationConnectionRef.current = connection;
+                    setSignalrMessages(prev => [...prev, {
+                        time: new Date().toLocaleTimeString(),
+                        content: 'Connected to SignalR Notification Hub',
+                        type: 'info'
+                    }]);
+                } catch (error) {
+                    console.error('Notification Hub connection error:', error);
+                }
+            };
+
+            const disconnectSignalR = async () => {
+                if (connectionRef.current) {
+                    await connectionRef.current.stop();
+                    connectionRef.current = null;
+                    setSignalrConnected(false);
+                    setSignalrMessages(prev => [...prev, {
+                        time: new Date().toLocaleTimeString(),
+                        content: 'Disconnected from SignalR',
+                        type: 'info'
+                    }]);
+                }
+                if (notificationConnectionRef.current) {
+                    await notificationConnectionRef.current.stop();
+                    notificationConnectionRef.current = null;
+                }
+            };
+
+            const sendMessage = async () => {
+                if (connectionRef.current && messageInput.trim()) {
+                    try {
+                        await connectionRef.current.invoke('SendMessage', username, messageInput);
+                        setMessageInput('');
+                    } catch (error) {
+                        console.error('Error sending message:', error);
+                    }
+                }
+            };
+
+            const sendNotification = async () => {
+                if (notificationConnectionRef.current) {
+                    try {
+                        await notificationConnectionRef.current.invoke('SendNotification',
+                            'Demo Notification',
+                            `Notification sent at ${new Date().toLocaleTimeString()}`
+                        );
+                    } catch (error) {
+                        console.error('Error sending notification:', error);
+                    }
+                }
+            };
+
+            const clearMessages = (type) => {
+                if (type === 'sse') {
+                    setSseMessages([]);
+                    setSseCount(0);
+                } else {
+                    setSignalrMessages([]);
+                    setSignalrCount(0);
+                }
+            };
+
+            const handleIncomingProduct = (incomingProduct, changeLabel = 'Change received') => {
+                if (!incomingProduct) {
+                    return;
+                }
+
+                setProducts(prev => {
+                    const exists = prev.find((p) => p.id === incomingProduct.id);
+                    let updated;
+
+                    if (exists) {
+                        updated = prev.map(p => (p.id === incomingProduct.id ? incomingProduct : p));
+                    } else {
+                        updated = [incomingProduct, ...prev];
+                    }
+
+                    return updated.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+                });
+
+                setProductStatus(`${changeLabel} @ ${new Date().toLocaleTimeString()}`);
+            };
+
+            const handleProductDeletion = (productId) => {
+                if (!productId) {
+                    return;
+                }
+
+                setProducts(prev => prev.filter(p => p.id !== productId));
+                setProductStatus(`Product ${productId} deleted @ ${new Date().toLocaleTimeString()}`);
+            };
+
+            const startProductSse = () => {
+                if (productSseRef.current) {
+                    return;
+                }
+                const source = new EventSource('/api/ProductStream/sse');
+                productSseRef.current = source;
+
+                source.onopen = () => {
+                    setProductSseActive(true);
+                    setProductSseStatus('Listening for product snapshots');
+                };
+
+                source.addEventListener('productSnapshot', (event) => {
+                    try {
+                        const payload = JSON.parse(event.data);
+                        setProductSseData(payload.products ?? []);
+                        setProductSseStatus(`Snapshot received @ ${new Date(payload.timestamp).toLocaleTimeString()}`);
+                    } catch (error) {
+                        console.error('Error parsing snapshot', error);
+                    }
+                });
+
+                source.addEventListener('productUpdate', (event) => {
+                    try {
+                        const payload = JSON.parse(event.data);
+                        const product = payload.product;
+                        const changeType = payload.changeType;
+
+                        setProductSseData(prev => {
+                            if (changeType === 'Delete') {
+                                return prev.filter(p => p.id !== product.id);
+                            }
+                            
+                            const exists = prev.find(p => p.id === product.id);
+                            if (exists) {
+                                return prev.map(p => p.id === product.id ? product : p);
+                            } else {
+                                return [product, ...prev];
+                            }
+                        });
+                        
+                        setProductSseStatus(`Update (${changeType}) received @ ${new Date(payload.timestamp).toLocaleTimeString()}`);
+                    } catch (error) {
+                        console.error('Error parsing update', error);
+                    }
+                });
+
+                source.onerror = () => {
+                    setProductSseStatus('SSE connection lost');
+                    stopProductSse();
+                };
+            };
+
+            const stopProductSse = () => {
+                if (productSseRef.current) {
+                    productSseRef.current.close();
+                    productSseRef.current = null;
+                }
+                setProductSseActive(false);
+                setProductSseStatus('Snapshot stream stopped');
+                setProductSseData([]);
+            };
+
+            const fetchProducts = async () => {
+                try {
+                    const response = await fetch('/api/Product');
+                    if (!response.ok) {
+                        throw new Error('Unable to load products');
+                    }
+                    const data = await response.json();
+                    if (Array.isArray(data)) {
+                        setProducts(data);
+                        setProductStatus(`Loaded ${data.length} products from SQL Server`);
+                    } else {
+                        setProducts([]);
+                        setProductStatus('No products found');
+                    }
+                } catch (error) {
+                    console.error('Error loading products:', error);
+                    setProductStatus(`Error: ${error.message}`);
+                }
+            };
+
+            const connectProductHub = async () => {
+                if (productHubPending) {
+                    return;
+                }
+                if (productConnectionRef.current) {
+                    setProductHubConnected(true);
+                    setProductStatus('Live updates running');
+                    return;
+                }
+
+                setProductHubPending(true);
+                try {
+                    const connection = new signalR.HubConnectionBuilder()
+                        .withUrl('/hubs/product')
+                        .withAutomaticReconnect()
+                        .build();
+
+                    connection.on('ProductChanged', (payload) => {
+                        const changeType = payload?.changeType ?? 'Product change';
+                        if (changeType === 'Delete' && payload?.productId) {
+                            handleProductDeletion(payload.productId);
+                            return;
+                        }
+
+                        const product = payload?.product ?? payload;
+                        handleIncomingProduct(product, changeType);
+                    });
+
+                    connection.on('ProductAdded', (product) => {
+                        handleIncomingProduct(product, 'Product added');
+                    });
+
+                    await connection.start();
+                    productConnectionRef.current = connection;
+                    setProductHubConnected(true);
+                    setProductStatus('Live SignalR updates active');
+                } catch (error) {
+                    console.error('Product hub connection error:', error);
+                    setProductHubConnected(false);
+                    setProductStatus(`Error: ${error.message}`);
+                } finally {
+                    setProductHubPending(false);
+                }
+            };
+
+            const disconnectProductHub = async () => {
+                if (productConnectionRef.current) {
+                    await productConnectionRef.current.stop();
+                    productConnectionRef.current = null;
+                }
+                setProductHubConnected(false);
+                setProductStatus('Real-time updates stopped');
+            };
+
+            const handleProductInputChange = (field, value) => {
+                setNewProduct(prev => ({ ...prev, [field]: value }));
+            };
+
+            const createProduct = async () => {
+                const name = newProduct.name.trim();
+                const priceValue = parseFloat(newProduct.price);
+
+                if (!name) {
+                    setProductStatus('Product name is required');
+                    return;
+                }
+
+                if (Number.isNaN(priceValue)) {
+                    setProductStatus('Enter a valid numeric price');
+                    return;
+                }
+
+                setProductBusy(true);
+                try {
+                    const response = await fetch('/api/Product', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name, price: priceValue })
+                    });
+
+                    if (!response.ok) {
+                        const errorText = await response.text();
+                        throw new Error(errorText || 'Failed to create product');
+                    }
+
+                    const created = await response.json();
+                    setNewProduct({ name: '', price: '' });
+                    handleIncomingProduct(created, `Product "${created.name}" saved (local)`);
+                } catch (error) {
+                    console.error('Error creating product:', error);
+                    setProductStatus(`Error: ${error.message}`);
+                } finally {
+                    setProductBusy(false);
+                }
+            };
+
+            useEffect(() => {
+                fetchProducts();
+                connectProductHub();
+                startProductSse();
+                return () => {
+                    disconnectSSE();
+                    disconnectSignalR();
+                    disconnectProductHub();
+                    stopProductSse();
+                };
+            }, []);
+
+            return (
+                <div>
+                    <div className="stats">
+                        <div className="stat-card">
+                            <div className="stat-value">{sseCount}</div>
+                            <div className="stat-label">SSE Events</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-value">{signalrCount}</div>
+                            <div className="stat-label">SignalR Messages</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-value">{products.length}</div>
+                            <div className="stat-label">Products Loaded</div>
+                        </div>
+                    </div>
+
+                    {/* SSE Section */}
+                    <div className="demo-section">
+                        <h2>📡 Server-Sent Events (SSE)</h2>
+                        <div className={`status ${sseConnected ? 'connected' : 'disconnected'}`}>
+                            Status: {sseConnected ? '✅ Connected' : '❌ Disconnected'}
+                        </div>
+                        <div className="controls">
+                            <button className="btn-primary" onClick={connectSSE} disabled={sseConnected}>
+                                Connect Standard SSE
+                            </button>
+                            <button className="btn-primary" onClick={connectCustomSSE} disabled={sseConnected}>
+                                Connect Custom SSE
+                            </button>
+                            <button className="btn-danger" onClick={disconnectSSE} disabled={!sseConnected}>
+                                Disconnect
+                            </button>
+                            <button className="btn-secondary" onClick={() => clearMessages('sse')}>
+                                Clear Messages
+                            </button>
+                        </div>
+                        <div className="messages">
+                            {sseMessages.length === 0 ? (
+                                <div style={{ color: '#718096', textAlign: 'center', padding: '20px' }}>
+                                    No SSE messages yet. Click "Connect" to start receiving events.
+                                </div>
+                            ) : (
+                                sseMessages.map((msg, idx) => (
+                                    <div key={idx} className="message sse">
+                                        <div className="message-time">{msg.time}</div>
+                                        <div className="message-content">{msg.content}</div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        <div style={{ marginTop: '20px' }}>
+                            <h3 style={{ color: '#2d3748', marginBottom: '10px' }}>🧾 Product Snapshot Stream (SSE)</h3>
+                            <div className={`status ${productSseActive ? 'connected' : 'disconnected'}`}>
+                                Status: {productSseStatus}
+                            </div>
+                            <div className="controls">
+                                <button className="btn-primary" onClick={startProductSse} disabled={productSseActive}>
+                                    Start Snapshot Stream
+                                </button>
+                                <button className="btn-danger" onClick={stopProductSse} disabled={!productSseActive}>
+                                    Stop Snapshot Stream
+                                </button>
+                            </div>
+                            <div className="messages">
+                                {productSseData.length === 0 ? (
+                                    <div style={{ color: '#718096', textAlign: 'center', padding: '20px' }}>
+                                        No snapshots yet. Start the stream to view live product payloads.
+                                    </div>
+                                ) : (
+                                    productSseData.map((product) => (
+                                        <div key={`sse-${product.id}`} className="message">
+                                            <div className="message-time">
+                                                Snapshot product #{product.id}
+                                            </div>
+                                            <div className="message-content">
+                                                <strong>{product.name}</strong> —{' '}
+                                                {Number(product.price).toLocaleString(undefined, { style: 'currency', currency: 'USD' })}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* SignalR Section */}
+                    <div className="demo-section">
+                        <h2>💬 SignalR Real-Time Communication</h2>
+                        <div className={`status ${signalrConnected ? 'connected' : 'disconnected'}`}>
+                            Status: {signalrConnected ? '✅ Connected' : '❌ Disconnected'}
+                        </div>
+                        <div className="controls">
+                            <input
+                                type="text"
+                                placeholder="Your username"
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                            />
+                            <button className="btn-success" onClick={connectSignalR} disabled={signalrConnected}>
+                                Connect Chat Hub
+                            </button>
+                            <button className="btn-success" onClick={connectNotificationHub} disabled={!signalrConnected}>
+                                Connect Notification Hub
+                            </button>
+                            <button className="btn-danger" onClick={disconnectSignalR} disabled={!signalrConnected}>
+                                Disconnect
+                            </button>
+                            <button className="btn-secondary" onClick={() => clearMessages('signalr')}>
+                                Clear Messages
+                            </button>
+                        </div>
+                        <div className="controls" style={{ marginTop: '10px' }}>
+                            <input
+                                type="text"
+                                placeholder="Type a message..."
+                                value={messageInput}
+                                onChange={(e) => setMessageInput(e.target.value)}
+                                onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
+                                disabled={!signalrConnected}
+                            />
+                            <button className="btn-primary" onClick={sendMessage} disabled={!signalrConnected || !messageInput.trim()}>
+                                Send Message
+                            </button>
+                            <button className="btn-primary" onClick={sendNotification} disabled={!signalrConnected}>
+                                Send Notification
+                            </button>
+                        </div>
+                        <div className="messages">
+                            {signalrMessages.length === 0 ? (
+                                <div style={{ color: '#718096', textAlign: 'center', padding: '20px' }}>
+                                    No SignalR messages yet. Click "Connect Chat Hub" to start.
+                                </div>
+                            ) : (
+                                signalrMessages.map((msg, idx) => (
+                                    <div key={idx} className="message signalr">
+                                        <div className="message-time">{msg.time}</div>
+                                        <div className="message-content">{msg.content}</div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Products Section */}
+                    <div className="demo-section">
+                        <h2>🗄️ Real-Time Products (SQL Server)</h2>
+                        <div className={`status ${productHubConnected ? 'connected' : 'disconnected'}`}>
+                            Status: {productHubConnected ? '✅ Connected' : '❌ Disconnected'} — {productStatus}
+                        </div>
+                        <p style={{ marginBottom: '15px', color: '#4a5568' }}>
+                            Live SQL Server updates stream automatically over SignalR—no manual refresh required.
+                        </p>
+                        <div className="controls">
+                            <button className="btn-success" onClick={connectProductHub} disabled={productHubConnected || productHubPending}>
+                                {productHubPending ? 'Starting…' : 'Start Real-Time Updates'}
+                            </button>
+                            <button className="btn-danger" onClick={disconnectProductHub} disabled={!productHubConnected}>
+                                Stop Updates
+                            </button>
+                        </div>
+                        <div className="controls">
+                            <input
+                                type="text"
+                                placeholder="Product name"
+                                value={newProduct.name}
+                                onChange={(e) => handleProductInputChange('name', e.target.value)}
+                            />
+                            <input
+                                type="text"
+                                placeholder="Price"
+                                value={newProduct.price}
+                                onChange={(e) => handleProductInputChange('price', e.target.value)}
+                            />
+                            <button
+                                className="btn-primary"
+                                onClick={createProduct}
+                                disabled={productBusy || !newProduct.name.trim() || !newProduct.price.trim()}
+                            >
+                                {productBusy ? 'Saving...' : 'Add Product'}
+                            </button>
+                        </div>
+                        <div className="messages">
+                            {products.length === 0 ? (
+                                <div style={{ color: '#718096', textAlign: 'center', padding: '20px' }}>
+                                    No products yet—add one from the form or edit the SQL table; updates stream in automatically.
+                                </div>
+                            ) : (
+                                products.map((product) => (
+                                    <div key={product.id ?? product.createdAt} className="message">
+                                        <div className="message-time">
+                                            {product.createdAt ? new Date(product.createdAt).toLocaleString() : 'Just now'}
+                                        </div>
+                                        <div className="message-content">
+                                            <strong>{product.name}</strong> —{' '}
+                                            {Number.isNaN(Number(product.price))
+                                                ? product.price
+                                                : Number(product.price).toLocaleString(undefined, {
+                                                      style: 'currency',
+                                                      currency: 'USD'
+                                                  })}
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
+

@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);ServerSentEventsSignalR.Domain/**;ServerSentEventsSignalR.Application/**;ServerSentEventsSignalR.Infrastructure/**;ServerSentEventsSignalR.API/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>
